@@ -16,7 +16,7 @@ export const Route = createFileRoute("/accounts")({
 });
 
 type Broker = {
-  id: "weltrade" | "deriv";
+  id: "weltrade" | "deriv" | "bridgemarkets";
   name: string;
   logo: string;
   tagline: string;
@@ -77,6 +77,23 @@ const BROKERS: Broker[] = [
       },
     ],
   },
+    {
+    id: "bridgemarkets",
+    name: "Bridge Markets",
+    logo: LINKS.bridgemarketsLogo,
+    tagline: "Open your Bridge Markets trading account with our link. Rising together.",
+    cta: "Create Bridge Markets account",
+    link: LINKS.bridgemarkets,
+    sections: [
+      {
+        title: "Get set up",
+        steps: [
+          "Tap the button above to create your Bridge Markets account with our link.",
+          "Complete your details and get verified.",
+        ],
+      },
+    ],
+  },
 ];
 
 function AccountsPage() {
@@ -100,7 +117,7 @@ function AccountsPage() {
           </p>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {BROKERS.map((b) => {
             const active = pick === b.id;
             return (
@@ -140,8 +157,8 @@ function AccountsPage() {
         </div>
 
         <section className="panel mt-8 flex flex-col items-start gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
-          <div className="flex h-20 w-44 shrink-0 items-center justify-center rounded-xl bg-white px-3">
-            <img src={LINKS.tfmLogo} alt="The Forex Mafia" className="max-h-14 w-full object-contain" />
+          <div className="flex h-36 w-full shrink-0 items-center justify-center rounded-xl bg-white p-4 sm:w-64">
+            <img src={LINKS.tfmLogo} alt="The Forex Mafia" className="h-full w-full object-contain" />
           </div>
           <div className="flex-1">
             <h2 className="text-lg font-extrabold">In cooperation with The Forex Mafia</h2>

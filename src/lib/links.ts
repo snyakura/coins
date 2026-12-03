@@ -5,8 +5,10 @@ export const LINKS = {
   tfmChannel: "https://whatsapp.com/channel/0029VaVnVETC6ZvgsD8foc3E",
   weltrade: "https://gowt.net/ib64771",
   deriv: "https://track.deriv.me/_s7oLLwNBzJ93ELhFE6Krg2Nd7ZgqdRLk/1/",
+  bridgemarkets: "https://clients.bridgemarkets.global/auth/register?referer=b2f42c6d-417b-48be-a989-1e517c650f78",
   // logo files in /public. If your file names differ, change them here (spaces must be written as %20)
-  tfmLogo: "/TFM%20LOGO.png",
+  tfmLogo: "/tfm-logo.png",
   weltradeLogo: "/weltrade.png",
   derivLogo: "/deriv.png",
+  bridgemarketsLogo: "/bridgemarkets.png",
 };
