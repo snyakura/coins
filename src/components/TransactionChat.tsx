@@ -1187,6 +1187,8 @@ export function TransactionChat({ mode, onClose }: { mode: ChatMode | null; onCl
       const code = errCode(e);
       if (code === "INVALID_NICKNAME" || code === "NicknameNotFound") {
         askDetail("derivNick", `${errText(e)}\n\nPlease enter your Deriv nickname again.`);
+      } else if (code === "ClientCountryUnsupported") {
+        askDetail("derivNick", `${errText(e)}\n\nPlease check that you are entering the nickname of your own Deriv account, then enter it again. If it still fails, please contact our team.`);
       } else {
         setStage("amount");
         respond([bot(errText(e))]);
