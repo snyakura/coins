@@ -123,6 +123,8 @@ export async function rejectDeposit(ctx: Ctx, admin: Actor, id: string, reason: 
 export async function approveDeposit(ctx: Ctx, admin: Actor, id: string) {
   requireAdmin(admin);
   await requireProofSubmitted(ctx, id);
+    const current = await ctx.repo.get("deposits", id);
+  if (current?.status === "FAILED") return retryFailedDeposit(ctx, admin, current); // Deriv refused it earlier (e.g. the agent wallet was empty): try again
   await startReview(ctx, admin, id);
   const verified = await move(ctx, id, "UNDER_REVIEW", "PAYMENT_VERIFIED", { verified_at: ctx.now().toISOString(), reviewed_by: admin.id });
   await ctx.repo.updateLedger("EXTERNAL_DEPOSIT", verified.deriv_request_id, { status: "VERIFIED" });
@@ -135,6 +137,42 @@ export async function approveDeposit(ctx: Ctx, admin: Actor, id: string) {
   });
   await audit(ctx, "DERIV_TRANSFER_REQUESTED", processing, "PAYMENT_VERIFIED", "PROCESSING_DERIV", admin.id);
   return sendTransfer(ctx, processing);
+}
+
+/**
+ * Staff pressed Approve on a deposit that Deriv refused earlier (for example the agent wallet was empty).
+ * Never sends blindly: it first asks Deriv what became of the earlier attempt.
+ *  - Deriv says it went through   -> record it as COMPLETED, nothing is sent again
+ *  - Deriv says it is still open  -> hand it back to the reconciler, nothing is sent again
+ *  - Deriv refused it / never saw it -> send once more under a NEW request id, so the customer is paid exactly once
+ */
+async function retryFailedDeposit(ctx: Ctx, admin: Actor, d: Row): Promise<Row> {
+  let earlier: TransferResult | null = null;
+  try {
+    earlier = await ctx.deriv.getTransferStatus(d.deriv_request_id);
+  } catch (e) {
+    if (!(e instanceof DerivApiError && e.code === "RequestIDNotFound")) {
+      console.error("[deriv] retry: could not check the earlier attempt", d.deriv_request_id, (e as Error).message);
+      throw new ServiceError(502, "We couldn't confirm the earlier attempt with Deriv just now. Please try again in a moment.", "DERIV_UNAVAILABLE");
+    }
+  }
+  const stillLive = !!earlier && earlier.status !== "failed" && earlier.status !== "rejected";
+  const requestId = stillLive ? d.deriv_request_id : `DEP-${dayStamp(ctx.now())}-${randomId()}`;
+  const reopened = await ctx.repo.cas("deposits", d.id, "FAILED", {
+    status: "PROCESSING_DERIV", deriv_request_id: requestId, deriv_status: null, error_message: null, reviewed_by: admin.id,
+  });
+  if (!reopened) throw new ServiceError(409, "This deposit has already been processed.", "ALREADY_PROCESSED");
+  await audit(ctx, "DERIV_TRANSFER_RETRIED", reopened, "FAILED", "PROCESSING_DERIV", admin.id, `earlier attempt ${d.deriv_request_id}`);
+  if (stillLive) {
+    await ctx.repo.updateLedger("DERIV_DEPOSIT", d.deriv_request_id, { status: "PROCESSING" });
+    return applyTransfer(ctx, reopened, earlier!);
+  }
+  await ctx.repo.upsertLedger({
+    user_id: reopened.user_id, type: "DERIV_DEPOSIT", direction: "OUT", amount: reopened.net_amount, currency: reopened.currency,
+    status: "PROCESSING", provider: "deriv", provider_request_id: requestId, payment_method: reopened.payment_method,
+    metadata: { deposit_id: reopened.id, retry_of: d.deriv_request_id },
+  });
+  return sendTransfer(ctx, reopened);
 }
 
 async function sendTransfer(ctx: Ctx, d: Row): Promise<Row> {

@@ -9,8 +9,9 @@ export const DEPOSIT_TRANSITIONS: Record<DepositStatus, DepositStatus[]> = {
   PAYMENT_SUBMITTED: ["UNDER_REVIEW", "CANCELLED"],
   UNDER_REVIEW: ["PAYMENT_VERIFIED", "REJECTED"],
   PAYMENT_VERIFIED: ["PROCESSING_DERIV"],
-  PROCESSING_DERIV: ["COMPLETED", "FAILED"],
-  COMPLETED: [], FAILED: [], REJECTED: [], CANCELLED: [],
+    PROCESSING_DERIV: ["COMPLETED", "FAILED"],
+  FAILED: ["PROCESSING_DERIV"], // staff can retry a transfer Deriv refused (see retryFailedDeposit)
+  COMPLETED: [], REJECTED: [], CANCELLED: [],
 };
 
 export const WITHDRAWAL_TRANSITIONS: Record<WithdrawalStatus, WithdrawalStatus[]> = {
