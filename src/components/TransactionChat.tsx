@@ -1054,13 +1054,13 @@ export function TransactionChat({ mode, onClose }: { mode: ChatMode | null; onCl
     // A withdrawal waits until payout details are submitted, unless the checks failed.
     lastRead.current = read;
     const derivDeposit = current === "deposit" && ctx.current.asset === "DERIV"; // paid out to Deriv by our payments server once staff approve it
-    // A Deriv deposit whose checks passed reaches staff only after our payments server has accepted the proof (see submitDerivProof), so Approve works the moment they see it.
-    const derivReady = derivDeposit && items.every((i) => i.ok);
+    // A Deriv deposit reaches staff only after our payments server has accepted the proof (see submitDerivProof), whether or not the automated checks passed, so Approve works the moment they see it.
+    const derivReady = derivDeposit;
     if (!derivReady && !(current === "withdraw" && items.every((i) => i.ok))) await saveCaseToSupabase(read);
     proofFile.current = { file, name };
     if (caseId.current) await uploadProof(file, name);
 
-    if (!items.every((i) => i.ok)) {
+        if (!derivDeposit && !items.every((i) => i.ok)) {
       setProofFailed(true);
       respond(
         [
@@ -1076,7 +1076,7 @@ export function TransactionChat({ mode, onClose }: { mode: ChatMode | null; onCl
     }
 
     if (derivDeposit) {
-      await submitDerivProof(file, read, readCard, checksCard);
+      await submitDerivProof(file, read, readCard, checksCard, items.every((i) => i.ok));
       return;
     }
 
@@ -1197,7 +1197,7 @@ export function TransactionChat({ mode, onClose }: { mode: ChatMode | null; onCl
   };
 
   /** Deposit: sends the proof to our server, then puts the case in the staff dashboard. Staff press Approve there, which sends the money to Deriv. */
-  const submitDerivProof = async (file: File, read: ProofRead, readCard: Msg, checksCard: Msg) => {
+  const submitDerivProof = async (file: File, read: ProofRead, readCard: Msg, checksCard: Msg, passed: boolean) => { const submitDerivProof = async (file: File, read: ProofRead, readCard: Msg, checksCard: Msg, passed: boolean) => {
     const id = ctx.current.derivId;
     if (!id) {
       respond([readCard, checksCard, bot("Something went wrong with this deposit. Please start a new deposit.")], () => {
@@ -1225,16 +1225,27 @@ export function TransactionChat({ mode, onClose }: { mode: ChatMode | null; onCl
       } catch (e) {
         console.error("case sync:", e);
       }
+      if (!passed) setProofFailed(true);
       respond(
         [
           readCard,
           checksCard,
-          { id: newId(), role: "system", kind: "pill", tone: "ok", label: "Checks passed", sub: "awaiting team confirmation" },
-          bot(`Your proof passed automated checks. Once our team confirms it, ${money(ctx.current.netAmount)} will be sent to your Deriv account **${ctx.current.detail}**. Keep this chat open and we'll update you here.`),
+          passed
+            ? { id: newId(), role: "system", kind: "pill", tone: "ok", label: "Checks passed", sub: "awaiting team confirmation" }
+            : { id: newId(), role: "system", kind: "pill", tone: "wait", label: "Needs review" },
+          bot(
+            passed
+              ? `Your proof passed automated checks. Once our team confirms it, ${money(ctx.current.netAmount)} will be sent to your Deriv account **${ctx.current.detail}**. Keep this chat open and we'll update you here.`
+              : `Some automated checks didn't pass, so our team will review your proof by hand. Once they confirm your payment, ${money(ctx.current.netAmount)} will be sent to your Deriv account **${ctx.current.detail}**. Keep this chat open and we'll update you here. You can also upload a different screenshot.`,
+          ),
         ],
         () => {
-          setStage("ended");
-          setStep(5);
+          if (passed) {
+            setStage("ended");
+            setStep(5);
+          } else {
+            setStage("proof");
+          }
         },
         900,
       );

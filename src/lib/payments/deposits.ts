@@ -65,13 +65,20 @@ export async function getOwnDeposit(ctx: Ctx, actor: Actor, id: string) {
 export async function submitProof(ctx: Ctx, userId: string, id: string, input: { reference: unknown; file: { bytes: Uint8Array } }) {
   const d = await ctx.repo.get("deposits", id);
   if (!d || d.user_id !== userId) throw new ServiceError(404, "Deposit not found.", "NOT_FOUND");
-  if (d.status !== "PENDING_PAYMENT") throw new ServiceError(409, "Proof has already been submitted for this deposit.", "ALREADY_PROCESSED");
+  if (d.status !== "PENDING_PAYMENT" && d.status !== "PAYMENT_SUBMITTED") throw new ServiceError(409, "Proof has already been submitted for this deposit.", "ALREADY_PROCESSED");
   const ref = typeof input.reference === "string" ? input.reference.trim() : "";
   if (ref.length < 3 || ref.length > 64) throw new ServiceError(400, "Please enter the payment reference from your receipt.", "INVALID_REFERENCE");
   const dup = (await ctx.repo.list("deposits", {}, 1000)).find((x) => x.id !== id && String(x.payment_reference ?? "").toLowerCase() === ref.toLowerCase());
   if (dup) throw new ServiceError(409, "That payment reference has already been used.", "DUPLICATE_REFERENCE");
   const sniffed = sniffProof(input.file.bytes);
   const path = await ctx.saveProof(userId, id, { bytes: input.file.bytes, ...sniffed });
+    if (d.status === "PAYMENT_SUBMITTED") {
+    // The client sent a different screenshot before staff opened the case: keep the newest one.
+    const replaced = await ctx.repo.cas("deposits", id, "PAYMENT_SUBMITTED", { payment_reference: ref, proof_path: path });
+    if (!replaced) throw new ServiceError(409, "Proof has already been submitted for this deposit.", "ALREADY_PROCESSED");
+    await audit(ctx, "PROOF_REPLACED", replaced, "PAYMENT_SUBMITTED", "PAYMENT_SUBMITTED");
+    return replaced;
+  }
   const row = await move(ctx, id, "PENDING_PAYMENT", "PAYMENT_SUBMITTED", { payment_reference: ref, proof_path: path });
   await audit(ctx, "PROOF_SUBMITTED", row, "PENDING_PAYMENT", "PAYMENT_SUBMITTED");
   return row;
